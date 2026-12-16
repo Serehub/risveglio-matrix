@@ -26,6 +26,15 @@
   .scan{position:fixed;inset:0;z-index:5;pointer-events:none;opacity:.35;
     background:repeating-linear-gradient(to bottom, rgba(0,0,0,0) 0px, rgba(0,0,0,0) 2px, rgba(0,0,0,.25) 3px, rgba(0,0,0,0) 4px);}
   .flick{animation:flick 4s infinite steps(60)}
+
+  /* ---------- ENTER ---------- */
+  #enter{z-index:9;background:rgba(0,0,0,.6);transition:opacity .6s}
+  #enter.gone{opacity:0;pointer-events:none}
+  .enter-box{animation:pulse 2.4s ease-in-out infinite}
+  .enter-main{font-size:clamp(22px,4.4vw,56px);font-weight:700;letter-spacing:.12em;
+    text-shadow:0 0 22px rgba(0,255,65,.6)}
+  .enter-sub{margin-top:2.4vmin;font-size:clamp(12px,1.6vw,18px);letter-spacing:.3em;color:var(--green-dim)}
+  @keyframes pulse{0%,100%{opacity:.55}50%{opacity:1}}
   @keyframes flick{0%,97%{opacity:1}98%{opacity:.82}99%{opacity:1}100%{opacity:.9}}
 
   /* ---------- BIG SCREEN ---------- */
@@ -106,6 +115,14 @@
 <body>
 <canvas id="rain"></canvas>
 <div class="vignette"></div>
+
+<!-- ============ ENTER (sblocca audio) ============ -->
+<div id="enter" class="layer">
+  <div class="enter-box">
+    <div class="enter-main">ENTRA NELLA MATRIX</div>
+    <div class="enter-sub">clicca o premi un tasto</div>
+  </div>
+</div>
 
 <!-- ============ BIG SCREEN ============ -->
 <div id="big" class="layer flick">
@@ -2550,12 +2567,65 @@ function drawRain(){
 }
 requestAnimationFrame(drawRain);
 
-/* ---------------- WEBAUDIO GLITCH BURST (gesture-triggered) ---------------- */
-let audioCtx=null;
-function glitchSound(){
+/* ---------------- WEBAUDIO (gesture-triggered) ---------------- */
+let audioCtx=null, ambientMaster=null, ambientNodes=[];
+function audioOn(){
   try{
-    audioCtx = audioCtx || new (window.AudioContext||window.webkitAudioContext)();
-    const ac=audioCtx, now=ac.currentTime, dur=1.6;
+    if(!audioCtx) audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+    if(audioCtx.state==='suspended') audioCtx.resume();
+  }catch(e){ return null; }
+  return audioCtx;
+}
+// sottofondo ambiente: drone cupo + statica leggera, in loop
+function startAmbient(){
+  const ac=audioOn(); if(!ac || ambientMaster) return;
+  const now=ac.currentTime;
+  ambientMaster = ac.createGain(); ambientMaster.gain.value=0.0001; ambientMaster.connect(ac.destination);
+  ambientMaster.gain.exponentialRampToValueAtTime(0.09, now+3.0);
+  const lp=ac.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=240; lp.Q.value=5; lp.connect(ambientMaster);
+  [55, 82.4, 110].forEach((f,i)=>{
+    const o=ac.createOscillator(); o.type = i===2 ? 'sine':'sawtooth';
+    o.frequency.value=f; o.detune.value=(i-1)*7;
+    const g=ac.createGain(); g.gain.value = i===2 ? 0.45 : 0.28;
+    o.connect(g).connect(lp); o.start(); ambientNodes.push(o);
+  });
+  // LFO lento sul filtro = movimento
+  const lfo=ac.createOscillator(); lfo.frequency.value=0.07;
+  const lfog=ac.createGain(); lfog.gain.value=80;
+  lfo.connect(lfog).connect(lp.frequency); lfo.start(); ambientNodes.push(lfo);
+  // statica leggera
+  const nb=ac.createBuffer(1, ac.sampleRate*2, ac.sampleRate);
+  const nd=nb.getChannelData(0); for(let i=0;i<nd.length;i++) nd[i]=(Math.random()*2-1);
+  const ns=ac.createBufferSource(); ns.buffer=nb; ns.loop=true;
+  const nf=ac.createBiquadFilter(); nf.type='bandpass'; nf.frequency.value=1100; nf.Q.value=0.5;
+  const ng=ac.createGain(); ng.gain.value=0.035;
+  ns.connect(nf).connect(ng).connect(ambientMaster); ns.start(); ambientNodes.push(ns);
+}
+function stopAmbient(fade){
+  if(!audioCtx || !ambientMaster) return;
+  const ac=audioCtx, now=ac.currentTime, f=fade||2;
+  try{ ambientMaster.gain.cancelScheduledValues(now);
+    ambientMaster.gain.setValueAtTime(Math.max(ambientMaster.gain.value,0.0001), now);
+    ambientMaster.gain.exponentialRampToValueAtTime(0.0001, now+f); }catch(e){}
+  ambientNodes.forEach(n=>{ try{ n.stop(now+f+0.05); }catch(e){} });
+  ambientNodes=[]; ambientMaster=null;
+}
+// click/battitura per il reveal
+function tick(){
+  const ac=audioCtx; if(!ac) return;
+  try{
+    const now=ac.currentTime;
+    const o=ac.createOscillator(); o.type='square'; o.frequency.value=1500+Math.random()*800;
+    const g=ac.createGain(); g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.05, now+0.004);
+    g.gain.exponentialRampToValueAtTime(0.0006, now+0.05);
+    o.connect(g).connect(ac.destination); o.start(now); o.stop(now+0.07);
+  }catch(e){}
+}
+function glitchSound(){
+  const ac=audioOn(); if(!ac) return;
+  try{
+    const now=ac.currentTime, dur=1.6;
     // noise
     const buf=ac.createBuffer(1, ac.sampleRate*dur, ac.sampleRate);
     const d=buf.getChannelData(0);
@@ -2612,6 +2682,7 @@ if(MODE==='big'){
   function trigger(){
     if(fired) return; fired=true;
     glitchSound();
+    stopAmbient(2.2);
     document.getElementById('big').classList.add('hidden');
     document.getElementById('counter').classList.add('hidden');
     document.getElementById('presenter').classList.add('hidden');
@@ -2656,8 +2727,9 @@ if(MODE==='big'){
       const t=setInterval(()=>{
         span.textContent=line.slice(0,ci++);
         span.appendChild(cur);
+        if(ci<=line.length && line[ci-1]!==' ') tick();
         if(ci>line.length){ clearInterval(t); cur.remove(); li++; setTimeout(typeLine, 320); }
-      },28);
+      },42);
     }
     function typeBig(){
       bigEl.innerHTML='';
@@ -2677,16 +2749,23 @@ if(MODE==='big'){
     typeLine();
   }
 
-  function reset(){
-    location.hash=''; location.reload();
-  }
+  function reset(){ location.hash=''; location.reload(); }
 
-  // controls: SPACE / ENTER / click to trigger, R to reset
+  const enterEl=document.getElementById('enter');
+  let started=false;
+  function startShow(){
+    if(started) return; started=true;
+    startAmbient();
+    enterEl.classList.add('gone');
+    setTimeout(()=>enterEl.classList.add('hidden'), 700);
+  }
+  // 1° gesto = ENTRA (sblocca audio + sottofondo). Poi SPAZIO/clic = glitch · R = reset
   addEventListener('keydown', e=>{
+    if(!started){ if(e.code==='Space'||e.code==='Enter'){ e.preventDefault(); startShow(); } return; }
     if(e.code==='Space'||e.code==='Enter'){ e.preventDefault(); trigger(); }
     else if(e.key==='r'||e.key==='R'){ reset(); }
   });
-  addEventListener('click', ()=>{ if(!fired) trigger(); });
+  addEventListener('click', ()=>{ if(!started){ startShow(); return; } if(!fired) trigger(); });
 
   // ------- live sync via room (progressive enhancement) -------
   let awoken=0;
@@ -2714,7 +2793,7 @@ if(MODE==='big'){
    PHONE logic
    ================================================================== */
 if(MODE==='phone'){
-  ['big','glitch','reveal','counter','presenter'].forEach(id=>{const el=document.getElementById(id); if(el) el.classList.add('hidden');});
+  ['big','glitch','reveal','counter','presenter','enter'].forEach(id=>{const el=document.getElementById(id); if(el) el.classList.add('hidden');});
   const phone=document.getElementById('phone'); phone.classList.remove('hidden');
   const intro=document.getElementById('phoneIntro');
   const result=document.getElementById('phoneResult');
