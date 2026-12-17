@@ -54,6 +54,12 @@
   .qrcap{margin-top:2.2vmin;font-size:clamp(12px,1.5vw,18px);letter-spacing:.22em;color:var(--green)}
   .qrurl{margin-top:.8vmin;font-size:clamp(9px,1.05vw,12px);color:var(--green-dim);
     word-break:break-all;max-width:min(42vmin,360px);opacity:.75}
+  .countdown{margin-top:2.6vmin;text-align:center}
+  .cdlabel{font-size:clamp(10px,1.1vw,13px);letter-spacing:.3em;color:var(--green-dim);text-transform:uppercase;margin-bottom:.6vmin}
+  #cdval{font-size:clamp(30px,4.2vw,56px);font-weight:700;letter-spacing:.14em;color:var(--green);
+    text-shadow:0 0 16px rgba(0,255,65,.55)}
+  .countdown.urgent #cdval{color:var(--red);text-shadow:0 0 18px rgba(255,45,45,.7);animation:cdpulse .5s steps(2) infinite}
+  @keyframes cdpulse{50%{opacity:.35}}
   .counter{position:fixed;left:0;right:0;bottom:3vmin;z-index:3;text-align:center;
     font-size:clamp(11px,1.3vw,16px);letter-spacing:.25em;color:var(--green-dim);opacity:.9}
   .counter b{color:var(--green);font-weight:700}
@@ -76,8 +82,10 @@
   #reveal{z-index:8;background:#000;opacity:0;transition:opacity 1s}
   #reveal .term{font-size:clamp(16px,2.4vw,30px);line-height:1.7;text-align:left;
     width:min(92vw,900px);text-shadow:0 0 12px rgba(0,255,65,.4)}
-  #reveal .big{font-size:clamp(40px,11vw,150px);font-weight:700;line-height:1.02;letter-spacing:.04em;margin-top:3vmin;
+  #reveal .big{font-size:clamp(38px,10vw,140px);font-weight:700;line-height:1.12;letter-spacing:.04em;margin-top:7vmin;
     text-shadow:0 0 26px rgba(0,255,65,.5)}
+  #reveal .big > div{white-space:nowrap}
+  #reveal .big > div:nth-child(2){margin-top:.55em}
   #reveal .big .x{color:var(--green-dim)}
   .cursor{display:inline-block;width:.6em;height:1.05em;background:var(--green);vertical-align:-2px;
     margin-left:3px;animation:blink 1s steps(1) infinite}
@@ -135,9 +143,13 @@
     <canvas id="qr" width="300" height="300"></canvas>
   </div>
   <div class="qrcap">INQUADRA · FAI LA TUA SCELTA</div>
+  <div class="countdown" id="cd">
+    <div class="cdlabel">// sistema in chiusura</div>
+    <div id="cdval">0:30</div>
+  </div>
   <div class="qrurl" id="qrurl"></div>
 </div>
-<div class="counter hidden" id="counter">risvegliati: <b id="cnum">0</b></div>
+<div class="counter hidden" id="counter">RISVEGLIATI: <b id="cnum">0</b></div>
 <div class="presenter" id="presenter"><kbd>SPAZIO</kbd> avvia glitch · <kbd>R</kbd> reset</div>
 
 <!-- ============ GLITCH ============ -->
@@ -2511,8 +2523,12 @@ const REVEAL = {
     "> benvenuti nel reale",
     "> avvio sessione . . ."
   ],
-  // titolone finale (usa | per andare a capo, metti ::x:: per il grigio)
-  big: "2026 ::x::→:: 2027|IT ::x::×:: MARKETING"
+  // titolone finale: una riga per ogni array; dim:true = colore attenuato
+  big: [
+    [ {t:"2026"}, {t:" -> ", dim:true}, {t:"2027"} ],
+    [ {t:"| ", dim:true}, {t:"IT"},        {t:" |", dim:true} ],
+    [ {t:"| ", dim:true}, {t:"MARKETING"}, {t:" |", dim:true} ]
+  ]
 };
 /* ===================================================================== */
 
@@ -2706,9 +2722,11 @@ if(MODE==='big'){
   }
 
   // ------- trigger sequence -------
-  let fired=false;
+  let fired=false, cdTimer=null, cdLeft=30, cntTimer=null;
   function trigger(){
     if(fired) return; fired=true;
+    if(cdTimer){ clearInterval(cdTimer); cdTimer=null; }
+    if(cntTimer){ clearTimeout(cntTimer); cntTimer=null; }
     glitchSound();
     stopAmbient(2.2);
     document.getElementById('big').classList.add('hidden');
@@ -2761,12 +2779,12 @@ if(MODE==='big'){
     }
     function typeBig(){
       bigEl.innerHTML='';
-      REVEAL.big.split('|').forEach(row=>{
+      REVEAL.big.forEach(row=>{
         const div=document.createElement('div');
-        row.split('::x::').forEach((seg,idx)=>{
+        row.forEach(seg=>{
           const sp=document.createElement('span');
-          if(idx%2===1){ sp.className='x'; }
-          sp.textContent=seg;
+          if(seg.dim) sp.className='x';
+          sp.textContent=seg.t;
           div.appendChild(sp);
         });
         bigEl.appendChild(div);
@@ -2781,9 +2799,42 @@ if(MODE==='big'){
 
   const enterEl=document.getElementById('enter');
   let started=false;
+  const cdEl=document.getElementById('cd'), cdVal=document.getElementById('cdval');
+  function fmtCd(s){ return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); }
+  function startCountdown(){
+    cdLeft=30; cdVal.textContent=fmtCd(cdLeft); cdEl.classList.remove('urgent');
+    if(cdTimer) clearInterval(cdTimer);
+    cdTimer=setInterval(()=>{
+      cdLeft--;
+      cdVal.textContent=fmtCd(Math.max(cdLeft,0));
+      if(cdLeft<=5) cdEl.classList.add('urgent');
+      if(cdLeft<=0){ clearInterval(cdTimer); cdTimer=null; trigger(); }
+    },1000);
+  }
+  // contatore "risvegliati" simulato: sale a scatti fino a 35-40
+  function startFakeCounter(){
+    const el=document.getElementById('counter'), num=document.getElementById('cnum');
+    el.classList.remove('hidden');
+    let n=0; const target=35 + Math.floor(Math.random()*6); // 35..40
+    num.textContent='0';
+    function step(){
+      if(n>=target){
+        if(Math.random()<0.25 && n<target+1){ n++; num.textContent=n; }
+        cntTimer=setTimeout(step, 1600+Math.random()*2200); return;
+      }
+      const inc = (n < target-6 && Math.random()<0.4) ? 2 : 1;
+      n=Math.min(target, n+inc); num.textContent=n;
+      const frac=n/target;
+      const delay = 240 + frac*frac*1500 + Math.random()*320;
+      cntTimer=setTimeout(step, delay);
+    }
+    cntTimer=setTimeout(step, 600);
+  }
   function startShow(){
     if(started) return; started=true;
     startAmbient();
+    startCountdown();
+    cntTimer=setTimeout(startFakeCounter, 2000); // parte a 0:28
     enterEl.classList.add('gone');
     setTimeout(()=>enterEl.classList.add('hidden'), 700);
   }
@@ -2795,26 +2846,6 @@ if(MODE==='big'){
   });
   addEventListener('click', ()=>{ if(!started){ startShow(); return; } if(!fired) trigger(); });
 
-  // ------- live sync via room (progressive enhancement) -------
-  let awoken=0;
-  (async()=>{
-    const room = window.claude && await claude.use('room');
-    if(!room) return;
-    const counter=document.getElementById('counter');
-    counter.classList.remove('hidden');
-    const seen=new Set();
-    room.on('pill', (data)=>{
-      try{
-        if(!data||typeof data!=='object') return;
-        if(data.choice==='red' && data.id && !seen.has(data.id)){
-          seen.add(data.id); awoken++;
-          document.getElementById('cnum').textContent=awoken;
-          // auto-fire once enough minds freed
-          if(awoken>=8 && !fired) setTimeout(trigger, 900);
-        }
-      }catch(e){}
-    });
-  })();
 }
 
 /* ====================================================================
