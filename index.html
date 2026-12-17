@@ -121,6 +121,40 @@
   .reconsider{pointer-events:auto;margin-top:5vmin;border:1px solid var(--green);background:transparent;color:var(--green);
     font-family:inherit;font-size:16px;letter-spacing:.18em;padding:14px 26px;text-transform:uppercase;cursor:pointer}
   .reconsider:active{background:rgba(0,255,65,.15)}
+  /* ---------- SCENE (numeri animati) ---------- */
+  #scene{z-index:6;background:radial-gradient(ellipse 78% 66% at center, rgba(0,0,0,.78) 0%, rgba(0,0,0,.45) 55%, rgba(0,0,0,0) 86%)}
+  .sc-wrap{width:min(94vw,1120px);display:flex;flex-direction:column;align-items:center;gap:2.6vmin}
+  .sc-kick{font-size:clamp(12px,1.5vw,18px);letter-spacing:.34em;color:var(--green-dim);text-transform:uppercase}
+  .sc-wrap.warn .sc-kick{color:var(--red)}
+  .sc-title{font-size:clamp(24px,4.6vw,58px);font-weight:700;letter-spacing:.03em;text-shadow:0 0 18px rgba(0,255,65,.45)}
+  .sc-big{font-size:clamp(40px,10vw,128px);font-weight:700;line-height:1.1;letter-spacing:.04em;
+    text-shadow:0 0 26px rgba(0,255,65,.5);opacity:0;filter:blur(16px);transition:opacity 1s,filter 1s}
+  .sc-big.in{opacity:1;filter:blur(0)}
+  .sc-big .x{color:var(--green-dim)}
+  .sc-big > div{white-space:nowrap}
+  .sc-grid{display:grid;gap:3.2vmin 4vmin;width:100%;justify-items:center;margin-top:.6vmin}
+  .sc-grid.g6,.sc-grid.g3{grid-template-columns:repeat(3,1fr)}
+  .sc-grid.g4,.sc-grid.g2{grid-template-columns:repeat(2,1fr)}
+  @media(max-width:760px){.sc-grid.g6,.sc-grid.g4,.sc-grid.g3,.sc-grid.g2{grid-template-columns:1fr 1fr}}
+  .sstat{opacity:0;transform:translateY(16px);filter:blur(10px);
+    transition:opacity .6s,transform .6s,filter .6s;transition-delay:calc(var(--d)*.12s);text-align:center}
+  .sstat.in{opacity:1;transform:none;filter:blur(0)}
+  .sval{font-size:clamp(30px,5.4vw,70px);font-weight:700;letter-spacing:.02em;line-height:1;color:var(--green);
+    text-shadow:0 0 16px rgba(0,255,65,.5),0 0 2px rgba(0,255,65,.9);font-variant-numeric:tabular-nums}
+  .slabel{margin-top:1.3vmin;font-size:clamp(12px,1.5vw,18px);letter-spacing:.06em;color:var(--green-dim);max-width:22ch}
+  .snote{margin-top:1.4vmin;max-width:62ch;font-size:clamp(13px,1.8vw,20px);line-height:1.5;color:var(--green);
+    opacity:0;animation:scNoteIn .8s ease forwards .7s;text-shadow:0 0 10px rgba(0,255,65,.3)}
+  @keyframes scNoteIn{to{opacity:.95}}
+  .sc-bul{list-style:none;padding:0;margin:3vmin 0 0;text-align:left;width:min(92vw,820px);opacity:0;transition:opacity .8s}
+  .sc-bul.in{opacity:1}
+  .sc-bul li{position:relative;padding-left:1.7em;margin-bottom:1.1em;font-size:clamp(14px,2vw,22px);line-height:1.45;color:var(--green)}
+  .sc-bul li::before{content:">";position:absolute;left:0;color:var(--green-dim)}
+  .sc-wrap.warn .sc-bul li::before{color:var(--red)}
+  .sc-sub{margin-top:2.4vmin;font-size:clamp(12px,1.6vw,18px);letter-spacing:.28em;color:var(--green-dim);text-transform:uppercase}
+  .advhint{position:fixed;bottom:2.1vmin;left:0;right:0;z-index:7;text-align:center;font-size:12px;letter-spacing:.2em;
+    color:rgba(0,255,65,.4);transition:opacity .5s;pointer-events:none;opacity:0}
+  .advhint kbd{border:1px solid rgba(0,255,65,.3);border-radius:3px;padding:1px 7px;color:rgba(0,255,65,.55);margin-right:6px}
+
 </style>
 </head>
 <body>
@@ -168,6 +202,9 @@
     <div class="big" id="revbig"></div>
   </div>
 </div>
+
+<!-- ============ SCENE: numeri animati (dopo il reveal, SPAZIO avanza) ============ -->
+<div id="scene" class="layer hidden"></div>
 
 <!-- ============ PHONE ============ -->
 <div id="phone" class="layer hidden">
@@ -2721,6 +2758,7 @@ if(MODE==='big'){
 
   // ------- trigger sequence -------
   let fired=false, cdTimer=null, cdLeft=30, cntTimer=null;
+  let revealDone=false, sceneIdx=-1, sceneBusy=false, advEl=null;
   function trigger(){
     if(fired) return; fired=true;
     if(cdTimer){ clearInterval(cdTimer); cdTimer=null; }
@@ -2789,11 +2827,160 @@ if(MODE==='big'){
       });
       bigEl.style.opacity='0'; bigEl.style.transition='opacity 1.1s'; bigEl.style.filter='blur(14px)';
       requestAnimationFrame(()=>{ bigEl.style.opacity='1'; bigEl.style.filter='blur(0)'; });
+      setTimeout(()=>{ revealDone=true; showAdvanceHint(true); }, 1500);
     }
     typeLine();
   }
 
   function reset(){ location.hash=''; location.reload(); }
+
+  /* ================= CONFIG SCENE — MARKETING (modificabile) =================
+     Ogni oggetto = una schermata. Campi usati se presenti, in quest'ordine:
+       kick (occhiello terminale) · big (titolone) · title · grid (numeri) · bullets · note · sub
+     grid item: {v:numero, dec, pre, suf, label} conta da 0; oppure {disp:'testo', label}
+     tone:'warn' = accenti rossi (stile Smith). SPAZIO avanza, R resetta tutto.
+     Le scene IT possono essere anteposte a questo array con la stessa struttura. */
+  const SCENES = [
+    {type:'divider', kick:'> trasmissione // marketing',
+      big:[[{t:'| ',dim:1},{t:'MARKETING'},{t:' |',dim:1}]], sub:'il 2026, dietro lo schermo'},
+
+    {kick:'> il 2026 in numeri', title:'Un anno di campagne', grid:[
+      {v:22500, pre:'~', label:'sessioni sito'},
+      {v:4106, label:'conversioni'},
+      {v:27149, label:'click Google Ads'},
+      {v:441, pre:'+', label:'follower LinkedIn'},
+      {v:242000, label:'impressioni LinkedIn'},
+      {v:19, label:'eventi (7 webinar)'}
+    ], note:'Cinque canali spinti nella stessa direzione.'},
+
+    {kick:'missione 1 // il sito', title:'Il sito', grid:[
+      {v:22500, pre:'~', label:'sessioni'},
+      {v:17997, label:'nuovi utenti'},
+      {v:82, suf:'%', label:'dall\u2019Italia'},
+      {v:3475, label:'conversioni NAVIGA'}
+    ], note:'Picco a marzo sull\u2019iperammortamento. NAVIGA \u00e8 il motore delle conversioni.'},
+
+    {kick:'missione 2 // google ads', title:'Advertising', grid:[
+      {v:27149, label:'click'},
+      {disp:'0,15\u20ac', label:'CPC medio'},
+      {v:480000, label:'impressioni'},
+      {disp:'-50%', label:'spesa PMax, stessi click'}
+    ], note:'PMax: stesso volume del 2025 con met\u00e0 del budget. Ogni euro rende.'},
+
+    {kick:'missione 3 // radio', title:'La radio accende la ricerca', grid:[
+      {v:105, pre:'+', suf:'%', label:'ricerche \u201catlante consulting\u201d'},
+      {v:650, pre:'+', suf:'%', label:'ricerche \u201catlante finanza agevolata\u201d'},
+      {v:300, pre:'+', suf:'%', label:'ricerche \u201catlante\u201d'}
+    ], note:'La radio non si misura in ascoltatori: si misura in ricerche. Su durante i flight, gi\u00f9 in pausa, picco in fiera.'},
+
+    {kick:'missione 4 // linkedin & social', title:'LinkedIn & social', grid:[
+      {v:441, pre:'+', label:'follower LinkedIn'},
+      {v:242000, label:'impressioni'},
+      {v:15.1, dec:1, suf:'%', label:'interesse medio'},
+      {disp:'+259%', label:'views Instagram'}
+    ], note:'Quinti su sette competitor per qualit\u00e0 dell\u2019engagement, con la base pi\u00f9 piccola.'},
+
+    {kick:'missione 5 // eventi', title:'Eventi e attivit\u00e0', grid:[
+      {v:19, label:'attivit\u00e0 totali'},
+      {v:7, label:'webinar'},
+      {v:3, label:'fiere'},
+      {disp:'Ecomondo', label:'l\u2019evento clou'}
+    ], note:'Da MECSPE a Ecomondo: presidio fisico + digitale, un amplificatore multicanale.'},
+
+    {tone:'warn', kick:'> anomalia rilevata', title:'I glitch del 2026', bullets:[
+      'il tasso di conversione lo sappiamo solo a stima',
+      'l\u2019origine del traffico non \u00e8 sempre pulita',
+      'i webinar non sono tracciati: zero funnel',
+      'pop-up, landing e CTA passano da strumenti esterni'
+    ], sub:'ogni problema ha una soluzione'},
+
+    {kick:'> 2027 // le priorit\u00e0 dell\u2019oracolo',
+      big:[[{t:'-> ',dim:1},{t:'HUBSPOT'}]], bullets:[
+      'un sistema unico: addio Mailchimp, DEM con tracciamento di fonti e origine',
+      'pop-up, landing e CTA creati internamente',
+      'GoToWebinar -> funnel di interesse con automazioni'
+    ], sub:'da pilota a definitivo'}
+  ];
+
+  function renderLines(lines){
+    return lines.map(function(row){
+      return '<div>'+row.map(function(seg){
+        return '<span'+(seg.dim?' class="x"':'')+'>'+seg.t+'</span>';
+      }).join('')+'</div>';
+    }).join('');
+  }
+
+  function countUp(el, target, dec, pre, suf){
+    const dur=1100, t0=performance.now();
+    function fmt(x){ return (pre||'')+x.toLocaleString('it-IT',{minimumFractionDigits:dec,maximumFractionDigits:dec})+(suf||''); }
+    function frame(t){
+      let p=Math.min(1,(t-t0)/dur); const e=1-Math.pow(1-p,3);
+      el.textContent=fmt(target*e);
+      if(p<1) requestAnimationFrame(frame); else el.textContent=fmt(target);
+    }
+    requestAnimationFrame(frame);
+  }
+
+  function renderScene(sObj){
+    const sc=document.getElementById('scene');
+    let h='<div class="sc-wrap'+(sObj.tone==='warn'?' warn':'')+'">';
+    if(sObj.kick) h+='<div class="sc-kick">'+sObj.kick+'</div>';
+    if(sObj.big) h+='<div class="sc-big">'+renderLines(sObj.big)+'</div>';
+    if(sObj.title) h+='<h2 class="sc-title">'+sObj.title+'</h2>';
+    if(sObj.grid){
+      h+='<div class="sc-grid g'+sObj.grid.length+'">';
+      sObj.grid.forEach(function(it,i){
+        const disp = (it.disp!=null) ? it.disp : (it.pre||'')+'0'+(it.suf||'');
+        h+='<div class="sstat" style="--d:'+i+'"><div class="sval" data-v="'+(it.v!=null?it.v:'')+'" data-dec="'+(it.dec||0)+'" data-pre="'+(it.pre||'')+'" data-suf="'+(it.suf||'')+'">'+disp+'</div><div class="slabel">'+it.label+'</div></div>';
+      });
+      h+='</div>';
+    }
+    if(sObj.bullets) h+='<ul class="sc-bul">'+sObj.bullets.map(function(b){return '<li>'+b+'</li>';}).join('')+'</ul>';
+    if(sObj.note) h+='<div class="snote">'+sObj.note+'</div>';
+    if(sObj.sub) h+='<div class="sc-sub">'+sObj.sub+'</div>';
+    h+='</div>';
+    sc.innerHTML=h;
+    requestAnimationFrame(function(){
+      const big=sc.querySelector('.sc-big'); if(big) big.classList.add('in');
+      sc.querySelectorAll('.sstat').forEach(function(el){ el.classList.add('in'); });
+      sc.querySelectorAll('.sval').forEach(function(el){
+        const v=el.getAttribute('data-v'); if(v==='') return;
+        countUp(el, parseFloat(v), parseInt(el.getAttribute('data-dec'))||0, el.getAttribute('data-pre')||'', el.getAttribute('data-suf')||'');
+      });
+      const bul=sc.querySelector('.sc-bul'); if(bul) setTimeout(function(){ bul.classList.add('in'); },350);
+    });
+  }
+
+  function showAdvanceHint(show){
+    if(show===false){ if(advEl) advEl.style.opacity='0'; return; }
+    if(!advEl){ advEl=document.createElement('div'); advEl.className='advhint';
+      advEl.innerHTML='<kbd>SPAZIO</kbd> avanti'; document.body.appendChild(advEl); }
+    advEl.style.opacity='1';
+  }
+  function hideAdvanceHint(){ if(advEl) advEl.style.opacity='0'; }
+
+  function nextScene(){
+    if(sceneBusy || sceneIdx>=SCENES.length-1) return;
+    sceneBusy=true;
+    const sc=document.getElementById('scene');
+    corrupt=true; tick();
+    if(sceneIdx<0){
+      const rv=document.getElementById('reveal');
+      rv.style.transition='opacity .45s'; rv.style.opacity='0';
+      setTimeout(function(){ rv.classList.add('hidden'); },460);
+      hideAdvanceHint();
+      sc.classList.remove('hidden');
+    }
+    sceneIdx++;
+    setTimeout(function(){
+      corrupt=false;
+      renderScene(SCENES[sceneIdx]);
+      sceneBusy=false;
+      showAdvanceHint(sceneIdx < SCENES.length-1);
+    }, 300);
+  }
+
+  function advance(){ if(!fired){ trigger(); } else if(revealDone){ nextScene(); } }
 
   const enterEl=document.getElementById('enter');
   let started=false;
@@ -2845,10 +3032,10 @@ if(MODE==='big'){
   // 1° gesto = ENTRA (sblocca audio + sottofondo). Poi SPAZIO/clic = glitch · R = reset
   addEventListener('keydown', e=>{
     if(!started){ if(e.code==='Space'||e.code==='Enter'){ e.preventDefault(); startShow(); } return; }
-    if(e.code==='Space'||e.code==='Enter'){ e.preventDefault(); trigger(); }
+    if(e.code==='Space'||e.code==='Enter'){ e.preventDefault(); advance(); }
     else if(e.key==='r'||e.key==='R'){ reset(); }
   });
-  addEventListener('click', ()=>{ if(!started){ startShow(); return; } if(!fired) trigger(); });
+  addEventListener('click', ()=>{ if(!started){ startShow(); return; } advance(); });
 
 }
 
