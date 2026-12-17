@@ -122,7 +122,7 @@
     font-family:inherit;font-size:16px;letter-spacing:.18em;padding:14px 26px;text-transform:uppercase;cursor:pointer}
   .reconsider:active{background:rgba(0,255,65,.15)}
   /* ---------- SCENE (numeri animati) ---------- */
-  #scene{z-index:6;background:radial-gradient(ellipse 78% 66% at center, rgba(0,0,0,.78) 0%, rgba(0,0,0,.45) 55%, rgba(0,0,0,0) 86%)}
+  #scene{z-index:6;background:radial-gradient(ellipse 82% 74% at center, rgba(0,0,0,.8) 0%, rgba(0,0,0,.58) 44%, rgba(0,0,0,.12) 80%, rgba(0,0,0,0) 100%)}
   .sc-wrap{width:min(94vw,1120px);display:flex;flex-direction:column;align-items:center;gap:2.6vmin}
   .sc-kick{font-size:clamp(12px,1.5vw,18px);letter-spacing:.34em;color:var(--green-dim);text-transform:uppercase}
   .sc-wrap.warn .sc-kick{color:var(--red)}
@@ -2575,7 +2575,7 @@ const cv = document.getElementById('rain');
 const ctx = cv.getContext('2d', {alpha:false});
 const GLYPHS = "アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲンｱｲｳｴｵｶｷｸ0123456789@#$%&*+=<>|[]{}".split('');
 let W,H,cols,fontSize,drops,speed;
-let corrupt=false, corruptT=0;
+let corrupt=false, corruptT=0, rainDim=false;
 function sizeRain(){
   W = cv.width = Math.floor(innerWidth*devicePixelRatio);
   H = cv.height = Math.floor(innerHeight*devicePixelRatio);
@@ -2591,7 +2591,7 @@ addEventListener('resize', sizeRain);
 
 function drawRain(){
   // trail fade
-  ctx.fillStyle = corrupt ? 'rgba(0,0,0,'+(0.18+Math.random()*0.1)+')' : 'rgba(0,0,0,0.06)';
+  ctx.fillStyle = corrupt ? 'rgba(0,0,0,'+(0.18+Math.random()*0.1)+')' : (rainDim ? 'rgba(0,0,0,0.085)' : 'rgba(0,0,0,0.06)');
   ctx.fillRect(0,0,W,H);
   ctx.font = fontSize+'px "Courier New",monospace';
   ctx.textBaseline='top';
@@ -2600,10 +2600,10 @@ function drawRain(){
     const y = drops[i]*fontSize;
     const g = GLYPHS[(Math.random()*GLYPHS.length)|0];
     // leading glyph brighter
-    if(Math.random() < (corrupt?0.18:0.03)){
-      ctx.fillStyle = corrupt && Math.random()<0.5 ? '#ff4040' : '#d8ffe6';
+    if(Math.random() < (corrupt?0.18:(rainDim?0.03:0.03))){
+      ctx.fillStyle = corrupt && Math.random()<0.5 ? '#ff4040' : (rainDim ? 'rgba(216,255,230,0.75)' : '#d8ffe6');
     } else {
-      ctx.fillStyle = corrupt ? '#00c853' : '#00ff41';
+      ctx.fillStyle = corrupt ? '#00c853' : (rainDim ? 'rgba(0,255,65,0.46)' : '#00ff41');
     }
     ctx.fillText(g, x, y);
     if(y > H && Math.random() > 0.975){ drops[i] = Math.random()*-20; }
@@ -2912,7 +2912,7 @@ if(MODE==='big'){
 
   function countUp(el, target, dec, pre, suf){
     const dur=1100, t0=performance.now();
-    function fmt(x){ return (pre||'')+x.toLocaleString('it-IT',{minimumFractionDigits:dec,maximumFractionDigits:dec})+(suf||''); }
+    function fmt(x){ return (pre||'')+x.toLocaleString('it-IT',{minimumFractionDigits:dec,maximumFractionDigits:dec,useGrouping:'always'})+(suf||''); }
     function frame(t){
       let p=Math.min(1,(t-t0)/dur); const e=1-Math.pow(1-p,3);
       el.textContent=fmt(target*e);
@@ -2954,7 +2954,7 @@ if(MODE==='big'){
   function showAdvanceHint(show){
     if(show===false){ if(advEl) advEl.style.opacity='0'; return; }
     if(!advEl){ advEl=document.createElement('div'); advEl.className='advhint';
-      advEl.innerHTML='<kbd>SPAZIO</kbd> avanti'; document.body.appendChild(advEl); }
+      advEl.innerHTML='<kbd>\u2190</kbd> indietro &nbsp;&nbsp; <kbd>SPAZIO</kbd> avanti'; document.body.appendChild(advEl); }
     advEl.style.opacity='1';
   }
   function hideAdvanceHint(){ if(advEl) advEl.style.opacity='0'; }
@@ -2965,6 +2965,7 @@ if(MODE==='big'){
     const sc=document.getElementById('scene');
     corrupt=true; tick();
     if(sceneIdx<0){
+      rainDim=true;
       const rv=document.getElementById('reveal');
       rv.style.transition='opacity .45s'; rv.style.opacity='0';
       setTimeout(function(){ rv.classList.add('hidden'); },460);
@@ -2980,6 +2981,11 @@ if(MODE==='big'){
     }, 300);
   }
 
+  function prevScene(){
+    if(sceneBusy || sceneIdx<=0) return;
+    sceneBusy=true; corrupt=true; tick(); sceneIdx--;
+    setTimeout(function(){ corrupt=false; renderScene(SCENES[sceneIdx]); sceneBusy=false; showAdvanceHint(true); }, 220);
+  }
   function advance(){ if(!fired){ trigger(); } else if(revealDone){ nextScene(); } }
 
   const enterEl=document.getElementById('enter');
@@ -3032,7 +3038,8 @@ if(MODE==='big'){
   // 1° gesto = ENTRA (sblocca audio + sottofondo). Poi SPAZIO/clic = glitch · R = reset
   addEventListener('keydown', e=>{
     if(!started){ if(e.code==='Space'||e.code==='Enter'){ e.preventDefault(); startShow(); } return; }
-    if(e.code==='Space'||e.code==='Enter'){ e.preventDefault(); advance(); }
+    if(e.code==='Space'||e.code==='Enter'||e.code==='ArrowRight'||e.code==='PageDown'){ e.preventDefault(); advance(); }
+    else if(e.code==='ArrowLeft'||e.code==='PageUp'){ if(fired && revealDone){ e.preventDefault(); prevScene(); } }
     else if(e.key==='r'||e.key==='R'){ reset(); }
   });
   addEventListener('click', ()=>{ if(!started){ startShow(); return; } advance(); });
