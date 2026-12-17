@@ -91,6 +91,7 @@
   #phone .line{font-size:clamp(14px,4.2vw,20px);line-height:1.5;color:var(--green);margin-bottom:1em;opacity:.92}
   #phone .line.lead{white-space:nowrap;font-size:min(20px, calc((100vw - 48px) / 21));margin-bottom:.2em;opacity:1}
   #phone .line.gap{margin-top:1.6em}
+  #phone .line.ctr{text-align:center}
   #phone .line .hl{color:#fff}
   .pills{display:flex;gap:7vw;margin-top:4vmin;align-items:flex-start;justify-content:flex-start}
   .pill-col{display:flex;flex-direction:column;align-items:center;gap:2.2vmin;cursor:pointer;text-align:center;
@@ -129,7 +130,7 @@
 <!-- ============ BIG SCREEN ============ -->
 <div id="big" class="layer flick">
   <div class="kicker" id="kicker">&gt; connessione in ingresso...</div>
-  <h1><span class="soft">La</span> Matrix<br>ti ha.</h1>
+  <h1>Matrix<br><span class="soft">ha</span> te.</h1>
   <div class="qrwrap">
     <canvas id="qr" width="300" height="300"></canvas>
   </div>
@@ -163,8 +164,8 @@
     <div class="eyebrow">// scelta richiesta</div>
     <div class="line lead">Questa è la tua ultima occasione.</div>
     <div class="line lead">Dopo non si torna indietro.</div>
-    <div class="line gap"><span class="hl">Pillola blu</span>: la storia finisce, ti svegli nel tuo letto e credi a quello che vuoi credere.</div>
-    <div class="line"><span class="hl">Pillola rossa</span>: resti nel Paese delle Meraviglie, e vedi quanto è profonda la tana del Bianconiglio.</div>
+    <div class="line gap ctr"><span class="hl">Pillola blu</span>: la storia finisce, ti svegli nel tuo letto e credi a quello che vuoi credere.</div>
+    <div class="line ctr"><span class="hl">Pillola rossa</span>: resti nel Paese delle Meraviglie, e vedi quanto è profonda la tana del Bianconiglio.</div>
     <div class="pills">
       <div class="pill-col red" id="pickRed">
         <div class="pill red">
@@ -2717,7 +2718,7 @@ if(MODE==='big'){
     const gl=document.getElementById('glitch');
     gl.style.opacity='1';
     // rotate glitch strings
-    const strings=["ERRORE DI SISTEMA","RISVEGLIO","WAKE UP","SEGUI IL BIANCONIGLIO","09 09 2021","ANOMALIA RILEVATA","NEO?"];
+    const strings=["ERRORE DI SISTEMA","RISVEGLIO","SVEGLIATI NEO","SEGUI IL CONIGLIO BIANCO","MATRIX HA TE","ANOMALIA RILEVATA","NEO?"];
     const subs=["// glitch nella matrix //","// la tana è profonda //","// benvenuto nel reale //"];
     let si=0;
     const spans=document.querySelectorAll('#gtxt span');
