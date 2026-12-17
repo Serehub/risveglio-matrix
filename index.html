@@ -147,7 +147,6 @@
     <div class="cdlabel">// sistema in chiusura</div>
     <div id="cdval">0:30</div>
   </div>
-  <div class="qrurl" id="qrurl"></div>
 </div>
 <div class="counter hidden" id="counter">RISVEGLIATI: <b id="cnum">0</b></div>
 <div class="presenter" id="presenter"><kbd>SPAZIO</kbd> avvia glitch · <kbd>R</kbd> reset</div>
@@ -2702,7 +2701,6 @@ if(MODE==='big'){
   // QR -> current url + #scelta
   const base = location.origin + location.pathname;
   const target = base.replace(/#.*/,'') + '#scelta';
-  document.getElementById('qrurl').textContent = target;
   drawQR(target);
 
   function drawQR(text){
@@ -2830,8 +2828,14 @@ if(MODE==='big'){
     }
     cntTimer=setTimeout(step, 600);
   }
+  function goFullscreen(){
+    const el=document.documentElement;
+    const fn=el.requestFullscreen||el.webkitRequestFullscreen||el.msRequestFullscreen;
+    if(fn){ try{ const p=fn.call(el); if(p&&p.catch) p.catch(()=>{}); }catch(e){} }
+  }
   function startShow(){
     if(started) return; started=true;
+    goFullscreen();
     startAmbient();
     startCountdown();
     cntTimer=setTimeout(startFakeCounter, 2000); // parte a 0:28
